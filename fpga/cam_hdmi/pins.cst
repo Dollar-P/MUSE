@@ -1,0 +1,65 @@
+// Tang Nano 4K: OV3660 camera + HDMI + ESP32 link.
+// Camera pins from Sipeed's dk_video.cst, HDMI pins from apicula's tangnano4k.cst.
+
+IO_LOC  "clk" 45;
+IO_PORT "clk" IO_TYPE=LVCMOS33 PULL_MODE=UP;
+
+IO_LOC  "led" 10;
+IO_PORT "led" IO_TYPE=LVCMOS33 PULL_MODE=NONE DRIVE=8;
+
+IO_LOC  "flash_cs_n" 2;
+IO_PORT "flash_cs_n" IO_TYPE=LVCMOS33 PULL_MODE=UP;
+
+// ESP32 link: status out on header 3-48 -> GPIO16, boxes in on header 3-47 <- GPIO15
+IO_LOC  "link_tx" 48;
+IO_PORT "link_tx" IO_TYPE=LVCMOS33 PULL_MODE=UP DRIVE=8;
+IO_LOC  "link_rx" 47;
+IO_PORT "link_rx" IO_TYPE=LVCMOS33 PULL_MODE=UP;
+
+// Camera
+IO_LOC  "cam_xclk" 33;
+IO_PORT "cam_xclk" IO_TYPE=LVCMOS25 PULL_MODE=NONE DRIVE=8;
+IO_LOC  "cam_pclk" 41;
+IO_PORT "cam_pclk" IO_TYPE=LVCMOS33 PULL_MODE=UP;
+IO_LOC  "cam_href" 42;
+IO_PORT "cam_href" IO_TYPE=LVCMOS33 PULL_MODE=UP;
+IO_LOC  "cam_vsync" 43;
+IO_PORT "cam_vsync" IO_TYPE=LVCMOS33 PULL_MODE=UP;
+IO_LOC  "cam_scl" 44;
+IO_PORT "cam_scl" IO_TYPE=LVCMOS33 PULL_MODE=UP DRIVE=8;
+IO_LOC  "cam_sda" 46;
+IO_PORT "cam_sda" IO_TYPE=LVCMOS33 PULL_MODE=UP DRIVE=8;
+IO_LOC  "cam_d[0]" 17;
+IO_PORT "cam_d[0]" IO_TYPE=LVCMOS18 PULL_MODE=UP;
+IO_LOC  "cam_d[1]" 19;
+IO_PORT "cam_d[1]" IO_TYPE=LVCMOS18 PULL_MODE=UP;
+IO_LOC  "cam_d[2]" 20;
+IO_PORT "cam_d[2]" IO_TYPE=LVCMOS18 PULL_MODE=UP;
+IO_LOC  "cam_d[3]" 18;
+IO_PORT "cam_d[3]" IO_TYPE=LVCMOS18 PULL_MODE=UP;
+IO_LOC  "cam_d[4]" 16;
+IO_PORT "cam_d[4]" IO_TYPE=LVCMOS18 PULL_MODE=UP;
+IO_LOC  "cam_d[5]" 23;
+IO_PORT "cam_d[5]" IO_TYPE=LVCMOS18 PULL_MODE=UP;
+IO_LOC  "cam_d[6]" 39;
+IO_PORT "cam_d[6]" IO_TYPE=LVCMOS33 PULL_MODE=UP;
+IO_LOC  "cam_d[7]" 40;
+IO_PORT "cam_d[7]" IO_TYPE=LVCMOS33 PULL_MODE=UP;
+
+// HDMI: all four pairs are true LVDS on the 2.5 V bank
+IO_LOC  "tmds_clk_p" 28;
+IO_PORT "tmds_clk_p" IO_TYPE=LVDS25 PULL_MODE=NONE;
+IO_LOC  "tmds_clk_n" 27;
+IO_PORT "tmds_clk_n" IO_TYPE=LVDS25 PULL_MODE=NONE;
+IO_LOC  "tmds_d_p[0]" 30;
+IO_PORT "tmds_d_p[0]" IO_TYPE=LVDS25 PULL_MODE=NONE;
+IO_LOC  "tmds_d_n[0]" 29;
+IO_PORT "tmds_d_n[0]" IO_TYPE=LVDS25 PULL_MODE=NONE;
+IO_LOC  "tmds_d_p[1]" 32;
+IO_PORT "tmds_d_p[1]" IO_TYPE=LVDS25 PULL_MODE=NONE;
+IO_LOC  "tmds_d_n[1]" 31;
+IO_PORT "tmds_d_n[1]" IO_TYPE=LVDS25 PULL_MODE=NONE;
+IO_LOC  "tmds_d_p[2]" 35;
+IO_PORT "tmds_d_p[2]" IO_TYPE=LVDS25 PULL_MODE=NONE;
+IO_LOC  "tmds_d_n[2]" 34;
+IO_PORT "tmds_d_n[2]" IO_TYPE=LVDS25 PULL_MODE=NONE;

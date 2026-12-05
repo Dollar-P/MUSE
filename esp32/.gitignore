@@ -1,0 +1,25 @@
+# ESP-IDF build outputs (may contain compiled credentials)
+/build/
+*.bin
+*.elf
+*.map
+
+# Local ESP-IDF configuration (may contain Wi-Fi credentials)
+sdkconfig
+sdkconfig.*
+
+# Local NETPIE credentials
+/main/netpie_credentials.h
+
+# Private keys and local client certificates
+*.key
+*.p12
+*.pfx
+*.pem
+!/main/ca.pem
+/main/client.crt
+
+# Local environment files
+.env
+.env.*
+!.env.example

@@ -1,0 +1,56 @@
+#include <inttypes.h>
+#include <stdint.h>
+#include "camera.h"
+#include "esp_log.h"
+#include "esp_psram.h"
+#include "esp_heap_caps.h"
+#include "freertos/FreeRTOS.h"
+#include "freertos/task.h"
+
+static const char *TAG = "MUSE_CAM";
+
+void app_main(void)
+{
+    size_t psram = esp_psram_get_size();
+    ESP_LOGI(TAG, "PSRAM: %u bytes; free: %u bytes", (unsigned)psram,
+             (unsigned)heap_caps_get_free_size(MALLOC_CAP_SPIRAM));
+    if (psram < 3 * CAM_FRAME_BYTES) {
+        ESP_LOGE(TAG, "Insufficient PSRAM for triple-buffer capture");
+        return;
+    }
+    ESP_ERROR_CHECK(camera_start());
+    ESP_LOGI(TAG, "Waiting for OV3660 DVP frames: %dx%d RGB565, %d bytes", CAM_W, CAM_H, CAM_FRAME_BYTES);
+    unsigned failures = 0;
+    for (;;) {
+        uint32_t seq = 0;
+        const uint8_t *frame = camera_get_frame(&seq, 2000);
+        camera_stats_t st;
+        if (frame) {
+            uint32_t hash = 2166136261u;
+            for (size_t i = 0; i < CAM_FRAME_BYTES; i++) {
+                hash = (hash ^ frame[i]) * 16777619u;
+            }
+            camera_release();
+            camera_get_stats(&st);
+            ESP_LOGI(TAG, "FRAME seq=%" PRIu32 " bytes=%" PRIu32 " hash=%08" PRIx32
+                     " fps=%.1f frames=%" PRIu32 " short=%" PRIu32 " restarts=%" PRIu32,
+                     seq, st.last_size, hash, st.fps, st.frames, st.short_frames, st.restarts);
+            failures = 0;
+        } else {
+            camera_get_stats(&st);
+            ESP_LOGW(TAG, "NO FRAME: frames=%" PRIu32 " last_size=%" PRIu32
+                     " short=%" PRIu32 " restarts=%" PRIu32,
+                     st.frames, st.last_size, st.short_frames, st.restarts);
+            if (++failures % 2 == 0) {
+                cam_pin_report_t report[CAM_PIN_COUNT];
+                camera_check_pins(50, report);
+                for (int i = 0; i < CAM_PIN_COUNT; i++) {
+                    ESP_LOGI(TAG, "%s GPIO%d toggles=%" PRIu32 " high=%u/1000",
+                             report[i].name, report[i].gpio, report[i].toggles,
+                             (unsigned)report[i].high_permille);
+                }
+            }
+        }
+        vTaskDelay(pdMS_TO_TICKS(1000));
+    }
+}

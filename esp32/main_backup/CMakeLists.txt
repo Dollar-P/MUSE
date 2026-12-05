@@ -1,0 +1,12 @@
+set(embed_files ca.pem)
+
+if(CONFIG_EXAMPLE_EAP_METHOD_TLS)
+    list(APPEND embed_files client.crt client.key)
+endif()
+
+idf_component_register(
+    SRCS "wifi_enterprise_main.c" "netpie.c"
+    INCLUDE_DIRS "."
+    PRIV_REQUIRES esp_wifi wpa_supplicant nvs_flash mqtt
+    EMBED_TXTFILES ${embed_files}
+)

@@ -1,0 +1,58 @@
+# Credentials and secrets
+.env
+.env.*
+!.env.example
+*credentials.h
+*credentials.json
+*secrets.h
+*secrets.json
+*.pem
+*.key
+*.p12
+*.pfx
+
+# ESP-IDF
+esp32/build/
+esp32/managed_components/
+esp32/sdkconfig.old
+
+# STM32
+**/Debug/
+**/Release/
+**/.metadata/
+*.elf
+*.hex
+*.bin
+*.o
+*.d
+*.map
+
+# FPGA build artifacts
+fpga/build/
+
+# Python
+__pycache__/
+*.pyc
+.venv/
+venv/
+.pytest_cache/
+
+# Generated music and images
+backend/latest.jpg
+backend/latest_melody.json
+backend/latest_melody.wav
+backend/latest_playback.json
+backend/melody_source.jpg
+backend/compositions/
+
+# Web
+node_modules/
+dist/
+.next/
+
+# Temporary files
+*.log
+*.zip
+*.tmp
+Thumbs.db
+.DS_Store
