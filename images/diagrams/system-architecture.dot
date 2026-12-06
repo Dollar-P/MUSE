@@ -1,0 +1,7 @@
+digraph G {graph [bgcolor="white", pad="0.13", nodesep="0.25", ranksep="0.35", fontname="DejaVu Sans"]; node [shape=box, style="rounded,filled", fillcolor="#E7EDE6", color="#719080", fontname="DejaVu Sans", fontsize=11, margin="0.14,0.09"]; edge [color="#547863", fontname="DejaVu Sans", fontsize=9, arrowsize=0.7];rankdir=TB; camera [label="OV3660 camera"]; fpga [label="Tang Nano 4K
+Camera setup / video"]; esp [label="ESP32-S3
+DVP / JPEG / Wi-Fi"]; stm [label="STM32F411RE
+FSM / PWM / tempo"]; sensor [label="IR + ToF"]; buz [label="Buzzer + LED"]; broker [label="NETPIE
+MQTT broker"]; backend [label="Python backend
+Receiver / composer"]; web [label="MUSE Studio
+Local browser"]; ai [label="Gemini API"]; hdmi [label="HDMI display output"]; {rank=same; fpga; esp; stm;} {rank=same; hdmi; broker; sensor; buz;} {rank=same; web; ai;} camera -> fpga [label="DVP"]; fpga -> camera [label="SCCB / XCLK"]; camera -> esp [label="DVP"]; fpga -> hdmi; stm -> esp [dir=both,label="UART"]; sensor -> stm [label="GPIO / I2C"]; stm -> buz [label="PWM / GPIO"]; esp -> broker [dir=both,label="MQTT"]; broker -> backend [dir=both]; backend -> web [dir=both,label="HTTP"]; backend -> ai [dir=both,label="HTTPS"];}

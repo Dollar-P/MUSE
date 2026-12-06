@@ -1,0 +1,4 @@
+digraph G {graph [bgcolor="white", pad="0.13", nodesep="0.25", ranksep="0.35", fontname="DejaVu Sans"]; node [shape=box, style="rounded,filled", fillcolor="#E7EDE6", color="#719080", fontname="DejaVu Sans", fontsize=11, margin="0.14,0.09"]; edge [color="#547863", fontname="DejaVu Sans", fontsize=9, arrowsize=0.7];rankdir=TB; a [label="OV3660 / QVGA RGB565"]; b [label="Downsample every 2nd pixel & line
+Convert RGB565 to RGB332"]; c [label="160 x 120 x 8-bit frame buffer
+19,200 bytes"]; d [label="Scale x4 to 640 x 480
+Center in 720 x 480 output"]; e [label="TMDS / HDMI timing"]; a -> b -> c -> d -> e;}
