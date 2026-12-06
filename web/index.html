@@ -1,7 +1,49 @@
-<!DOCTYPE html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>MUSE — Vision to Music</title><link rel="stylesheet" href="/studio/style.css"></head>
-<body><header><a class="brand" href="/">M<span>U</span>SE<span class="dot">.</span></a><span class="tagline">VISION TO MUSIC STUDIO</span><div id="connection" class="connection" role="status">Connecting…</div></header>
-<main><div class="intro"><div><p class="eyebrow">EMBEDDED INTELLIGENCE / 01</p><h1>See the world.<br><em>Hear its music.</em></h1><p class="muted">An interactive instrument composed by AI, performed by you.</p></div><div class="interaction"><span class="eyebrow">PHYSICAL INTERFACE</span><p>01 &nbsp; Hover over IR to capture</p><p>02 &nbsp; Move your hand over ToF to shape tempo</p><small>Hardware playback is independent of the browser.</small></div></div>
-<section class="workspace"><article class="panel vision"><div class="panelhead"><span class="eyebrow">01 / VISION</span><span id="imageStatus" class="small">Waiting for image</span></div><div class="photo"><img id="capture" alt="Latest camera capture" hidden><span id="emptyImage">No capture yet</span></div><div class="panelbottom"><span>OV3660 · 320 × 240</span><span>Latest camera input</span></div></article>
-<article class="panel composition"><div class="panelhead"><span class="eyebrow">02 / COMPOSITION</span><button id="follow" class="subtle" type="button">Follow latest</button></div><div class="songhead"><img id="source" alt="Source image for selected composition" hidden><div><h2 id="title">Awaiting composition</h2><p id="mood" class="muted">Capture an image to begin.</p></div></div><div class="metrics"><div><small>KEY</small><strong id="key">—</strong></div><div><small>TEMPO</small><strong id="bpm">—</strong></div><div><small>DURATION</small><strong id="duration">—</strong></div><div><small>EVENTS</small><strong id="events">—</strong></div></div><h3>What the AI sees</h3><p id="description" class="bodytext">—</p><h3>From image to melody</h3><p id="explanation" class="bodytext">—</p><div class="panelbottom"><span id="model">Gemini</span><span id="latency">—</span></div></article></section>
-<section class="panel music"><div class="panelhead"><span class="eyebrow">03 / MUSICAL SCORE</span><span id="playTime" class="small">0:00 / 0:00</span></div><div id="roll" class="roll" role="img" aria-label="Piano roll for the selected melody"></div><div class="player"><audio id="audio" controls preload="metadata"></audio><button id="replay" type="button" disabled>Replay</button><a id="download" class="subtle" hidden download="muse.wav">Save WAV</a></div><p class="small">Browser preview uses the original generated WAV. ToF changes physical playback only.</p><details><summary>View note data</summary><div class="note-scroll"><table><thead><tr><th>#</th><th>Note</th><th>Frequency</th><th>Start</th><th>Duration</th></tr></thead><tbody id="notes"></tbody></table></div></details></section>
-<section class="gallery-section"><div class="panelhead"><div><p class="eyebrow">04 / COLLECTION</p><h2>Music gallery</h2></div><span id="count" class="small">0 compositions</span></div><div id="gallery" class="gallery"></div></section><footer>MUSE / STM32 · ESP32-S3 · Tang Nano 4K · Gemini <span>Local studio</span></footer></main><script src="/studio/app.js" defer></script></body></html>
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="theme-color" content="#f6f5f0">
+  <title>MUSE — Music from the everyday</title>
+  <link rel="stylesheet" href="/studio/style.css?v=studio-5">
+  <script src="/studio/app.js?v=studio-5" defer></script>
+</head>
+<body>
+  <header class="site-header">
+    <div class="header-inner">
+      <a class="brand" href="/" aria-label="MUSE home">muse<span>.</span></a>
+      <nav aria-label="Main navigation"><a href="/" aria-current="page">Studio</a><a href="/studio/collection.html">Collection</a></nav>
+      <div id="connection" class="connection" role="status">Connecting…</div>
+    </div>
+  </header>
+  <main class="studio-page">
+    <section id="studio" class="workspace" aria-label="Music studio">
+      <article class="panel vision">
+        <div class="panelhead"><h2><span class="section-number">01</span> Camera</h2><span id="imageStatus" class="small status">Waiting for image</span></div>
+        <div class="photo"><img id="capture" alt="Latest camera capture" hidden><div id="emptyImage" class="empty-image">No capture yet</div><span class="frame-corner tl" aria-hidden="true"></span><span class="frame-corner tr" aria-hidden="true"></span><span class="frame-corner bl" aria-hidden="true"></span><span class="frame-corner br" aria-hidden="true"></span></div>
+        <div class="panelbottom"><span>OV3660 / 320 × 240</span><span>Camera input</span></div>
+        <div class="review">
+          <p id="reviewMessage" role="status" aria-live="polite">Waiting for a capture. Images are not sent to Gemini until you confirm.</p>
+          <div class="review-actions"><button id="confirmCapture" class="primary" type="button" disabled><svg viewBox="0 0 24 24" width="19" height="19" fill="none" stroke="currentColor" stroke-width="1.7" aria-hidden="true"><path d="M9 18V5l12-2v13M9 18a3 3 0 1 1-3-3c1.7 0 3 1.3 3 3Zm12-2a3 3 0 1 1-3-3c1.7 0 3 1.3 3 3Z"/></svg>Generate music</button><button id="discardCapture" type="button" disabled>Discard</button></div>
+          <small id="reviewBudget"></small><p id="reviewError" role="alert" hidden></p>
+        </div>
+      </article>
+      <article class="panel composition">
+        <div class="panelhead"><h2><span class="section-number">02</span> Composition</h2><button id="follow" class="subtle" type="button">Follow latest</button></div>
+        <div class="songhead"><div class="artwork"><div class="artwork-placeholder" aria-hidden="true"><svg width="56" height="56" viewBox="0 0 56 56" fill="none"><circle cx="28" cy="28" r="25" stroke="currentColor"/><circle cx="28" cy="28" r="19" stroke="currentColor"/><circle cx="28" cy="28" r="13" stroke="currentColor"/><circle cx="28" cy="28" r="4" fill="currentColor"/></svg></div><img id="source" alt="Source image for selected composition" hidden></div><div class="songtext"><p class="eyebrow">Selected composition</p><h3 id="title">Awaiting composition</h3><p id="mood" class="muted">Capture and confirm an image to begin.</p></div></div>
+        <div class="metrics"><div><small>Key</small><strong id="key">—</strong></div><div><small>Tempo</small><strong id="bpm">—</strong></div><div><small>Duration</small><strong id="duration">—</strong></div><div><small>Events</small><strong id="events">—</strong></div></div>
+        <div class="interpretation"><h3>What the AI sees</h3><p id="description" class="bodytext">—</p><h3>From image to melody</h3><p id="explanation" class="bodytext">—</p></div>
+        <div class="panelbottom"><span id="model">Gemini</span><span id="latency">—</span></div>
+      </article>
+    </section>
+    <section class="panel music" aria-label="Musical score and playback">
+      <div class="panelhead"><h2><span class="section-number">03</span> The score</h2><span id="playTime" class="small">0:00 / 0:00</span></div>
+      <div id="roll" class="roll" role="img" aria-label="Piano roll for the selected melody"></div>
+      <div class="player"><audio id="audio" controls preload="metadata" aria-label="Listen to composition"></audio><button id="replay" type="button" disabled>Replay</button><a id="download" class="subtle" hidden download="muse.wav">Save WAV</a></div>
+      <p class="small player-note">Original WAV preview. ToF changes tempo on the physical instrument only.</p>
+      <details><summary>View note data</summary><div class="note-scroll"><table><thead><tr><th>#</th><th>Note</th><th>Frequency</th><th>Start</th><th>Duration</th></tr></thead><tbody id="notes"></tbody></table></div></details>
+    </section>
+    <footer><a class="footer-brand" href="/">muse.</a><span>STM32 · ESP32-S3 · Tang Nano 4K · Gemini</span><span>Local studio / Embedded project</span></footer>
+  </main>
+</body>
+</html>

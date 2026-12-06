@@ -31,9 +31,11 @@ class Receiver:
         self.latest = Path(latest)
         self.pending = OrderedDict()
         self.completed = OrderedDict()
+        self.new_image = None  # immutable bytes only for a newly completed transfer
 
     def accept(self, payload):
         """Return image ID only after successful validation and save (or duplicate)."""
+        self.new_image = None
         if len(payload) > 1700:
             raise ValueError("Payload too large")
         obj = json.loads(payload)
@@ -90,6 +92,7 @@ class Receiver:
         tmp = self.latest.with_suffix(".mqtt.tmp")
         tmp.write_bytes(image)
         tmp.replace(self.latest)
+        self.new_image = image
         self.completed[image_id] = meta
         if len(self.completed) > 64:
             self.completed.popitem(last=False)

@@ -3,6 +3,7 @@ from io import BytesIO
 from fastapi import FastAPI, HTTPException, Request
 from fastapi.responses import Response
 from PIL import Image, UnidentifiedImageError
+from pydantic import BaseModel
 
 app = FastAPI(title="MUSE Camera Backend")
 ROOT = Path(__file__).resolve().parent
@@ -15,6 +16,8 @@ def health():
 
 @app.post("/upload")
 async def upload(request: Request):
+    if getattr(request.app.state, "composer", None) is not None:
+        raise HTTPException(409, "Interactive studio accepts captures through MQTT only")
     if request.headers.get("content-type", "").split(";")[0].strip().lower() != "image/jpeg":
         raise HTTPException(415, "Expected image/jpeg")
     image = bytearray()
@@ -43,7 +46,7 @@ def latest():
     return Response(data, media_type="image/jpeg", headers={"Cache-Control": "no-store"})
 
 
-# MUSE Web API. Reads completed compositions, never invokes Gemini.
+# MUSE Web API. Approval is delegated to the in-process composer.
 import json
 import hashlib
 import re
@@ -81,7 +84,7 @@ def compositions():
 
 
 @app.get("/api/dashboard")
-def dashboard():
+def dashboard(request: Request):
     records = compositions()
     try:
         image_hash = hashlib.sha256(LATEST.read_bytes()).hexdigest()
@@ -89,9 +92,56 @@ def dashboard():
         image_hash = None
     latest = records[0] if records else None
     matches = next((r for r in records if r.get("image_sha256") == image_hash), None) if image_hash else None
-    return {"latest_capture": {"sha256": image_hash, "url": f"/latest.jpg?v={image_hash}"} if image_hash else None,
+    composer = getattr(request.app.state, "composer", None)
+    capture = composer.snapshot() if composer else ({"sha256": image_hash, "url": f"/latest.jpg?v={image_hash}", "state": "read_only"} if image_hash else None)
+    return {"latest_capture": capture, "interactive": composer is not None,
             "latest_composition": latest, "matching_composition_id": matches["image_id"] if matches else None,
             "gallery": [{k: r.get(k) for k in ("image_id", "title", "mood", "key", "bpm", "duration_ms", "created_at", "image_url")} for r in records]}
+
+
+class ReviewDecision(BaseModel):
+    sha256: str
+
+
+def require_composer(request):
+    composer = getattr(request.app.state, "composer", None)
+    if composer is None:
+        raise HTTPException(503, "Start muse_auto.py for interactive approval")
+    return composer
+
+
+@app.get("/api/captures/{review_id}/image")
+def capture_image(review_id: str, request: Request):
+    composer = require_composer(request)
+    try:
+        data = composer.image(review_id)
+    except ValueError as exc:
+        raise HTTPException(404, str(exc)) from exc
+    return Response(data, media_type="image/jpeg", headers={"Cache-Control": "no-store"})
+
+
+def decide_capture(review_id, decision, request, confirm):
+    composer = require_composer(request)
+    # Only same-origin JSON requests with the exact unpredictable review ID and digest.
+    origin = request.headers.get("origin")
+    if origin and origin != f"{request.url.scheme}://{request.url.netloc}":
+        raise HTTPException(403, "Cross-origin review not allowed")
+    if request.headers.get("content-type", "").split(";")[0].strip().lower() != "application/json":
+        raise HTTPException(415, "Expected application/json")
+    try:
+        return composer.decide(review_id, decision.sha256, confirm)
+    except ValueError as exc:
+        raise HTTPException(409, str(exc)) from exc
+
+
+@app.post("/api/captures/{review_id}/confirm", status_code=202)
+def confirm_capture(review_id: str, decision: ReviewDecision, request: Request):
+    return decide_capture(review_id, decision, request, True)
+
+
+@app.post("/api/captures/{review_id}/discard")
+def discard_capture(review_id: str, decision: ReviewDecision, request: Request):
+    return decide_capture(review_id, decision, request, False)
 
 
 @app.get("/api/compositions/{image_id}")
