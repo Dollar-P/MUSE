@@ -249,7 +249,7 @@ def main():
     thread.start()
     try:
         print(f"Open http://127.0.0.1:{args.port}/ to review images.", flush=True)
-        uvicorn.run(app, host="127.0.0.1", port=args.port, workers=1)
+        uvicorn.run(app, host="127.0.0.1", port=args.port, workers=1,access_log=False)
     finally:
         stop.set()
         thread.join()
