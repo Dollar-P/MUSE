@@ -42,3 +42,7 @@ Based on uploaded `MUSE-main(1).zip`, archive commit 174f75441417e02ed8a9b94933c
 ## Host tests
 
 `sh tests/uart_reliability/run.sh` (GCC-compatible C compiler). Runs actual STM32 link and FSM code against mocked UART/HAL/music, exercises handshake retry, partial-frame resync, capture retry, wrong token, duplicate upload, RX error recovery, duplicate melody without replay, next transaction, and timeout. Also checks original wire headers match. Not an embedded toolchain build or hardware test.
+
+## Manual confirmation merge
+
+For the merged confirmation workflow, follow `MUSE_CONFIRMATION_UPDATE.md` for installation and operation. The original patch description above is retained for history. Generation timeout is now 185 seconds (STM32) / 180 seconds (ESP32 post-upload wait); the original handshake, retry, ACK and transaction token implementation remains in use. Gemini is called only on web approval. Host regression now also checks the extended wait and token-matched cancellation via the existing ERROR path.

@@ -20,7 +20,7 @@ typedef enum {
 } MuseError;
 
 #define MUSE_CAPTURE_TIMEOUT_MS 60000U
-#define MUSE_GENERATION_TIMEOUT_MS 60000U
+#define MUSE_GENERATION_TIMEOUT_MS 185000U /* review + Gemini + delivery */
 #define MUSE_ERROR_RECOVERY_MS 2000U
 
 void Muse_Init(void);

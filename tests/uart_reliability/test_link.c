@@ -35,6 +35,7 @@ int main(void){
     frame("UPLOADED 12345678");assert(Muse_GetState()==MUSE_GENERATING && muse_link_frames==1 && strstr(tx,"UPLOAD_ACK"));
     frame("UPLOADED 12345678");assert(muse_link_frames==1 && strstr(tx,"UPLOAD_ACK"));
     uart.RxState=HAL_UART_STATE_READY;uart.ErrorCode=8;HAL_UART_ErrorCallback(&uart);assert(muse_link_rx_errors==1 && muse_link_last_uart_error==8);
+    now+=65000;Muse_LinkUpdate();Muse_Update();assert(Muse_GetState()==MUSE_GENERATING);
     frame("MELODY 12345678 2 440 100 0 100");assert(Muse_GetState()==MUSE_PLAYING && plays==1 && muse_link_frames==2 && strstr(tx,"MELODY_ACK"));
     frame("MELODY 12345678 2 440 100 0 100");assert(plays==1 && muse_link_frames==2 && strstr(tx,"MELODY_ACK"));
     playing=false;Muse_Update();assert(Muse_GetState()==MUSE_IDLE);
@@ -42,5 +43,17 @@ int main(void){
     assert(Muse_RequestCapture() && Muse_LinkCapture());assert(hello_id()!=hello);
     frame("MELODY 12345678 2 440 100 0 100");assert(plays==1 && Muse_GetState()==MUSE_CAPTURING);
     now+=MUSE_CAPTURE_TIMEOUT_MS;Muse_LinkUpdate();Muse_Update();assert(Muse_GetLastError()==MUSE_ERR_CAPTURE_TIMEOUT);
+    now+=MUSE_ERROR_RECOVERY_MS;Muse_Update();assert(Muse_GetState()==MUSE_IDLE);
+    assert(Muse_RequestCapture() && Muse_LinkCapture());
+    snprintf(ready,sizeof(ready),"READY %08" PRIx32 " 87654321",hello_id());
+    frame(ready);frame("ACCEPTED 87654321");frame("UPLOADED 87654321");
+    frame("ERROR 12345678");assert(Muse_GetState()==MUSE_GENERATING);
+    frame("ERROR 87654321");assert(Muse_GetState()==MUSE_ERROR && Muse_GetLastError()==MUSE_ERR_TRANSPORT);
+    now+=MUSE_ERROR_RECOVERY_MS;Muse_Update();assert(Muse_GetState()==MUSE_IDLE && plays==1);
+    assert(Muse_RequestCapture() && Muse_LinkCapture());
+    snprintf(ready,sizeof(ready),"READY %08" PRIx32 " aabbccdd",hello_id());
+    frame(ready);frame("ACCEPTED aabbccdd");frame("UPLOADED aabbccdd");
+    now+=MUSE_GENERATION_TIMEOUT_MS;Muse_LinkUpdate();Muse_Update();assert(Muse_GetLastError()==MUSE_ERR_GENERATION_TIMEOUT);
+    puts("PASS: review delay over old timeout, stale cancellation ignored, matching cancellation recovers, generation timeout");
     puts("PASS: handshake retry, capture retry, resync, wrong token, duplicate upload, RX error recovery, duplicate melody, next transaction, timeout");
 }

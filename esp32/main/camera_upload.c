@@ -165,6 +165,20 @@ static bool forward_melody(const char *json,const char *id,uint32_t token, bool 
     ok=true;
 done: cJSON_Delete(obj); return ok;
 }
+/* A discarded or expired review releases the matching hardware capture only. */
+static bool is_cancel(const char *json, const char *id) {
+    cJSON *obj = cJSON_ParseWithOpts(json, NULL, 1);
+    if (!obj) return false;
+    cJSON *image = cJSON_GetObjectItemCaseSensitive(obj, "image_id");
+    cJSON *action = cJSON_GetObjectItemCaseSensitive(obj, "action");
+    int version;
+    bool ok = cJSON_IsObject(obj) && cJSON_IsString(image) &&
+        !strcmp(image->valuestring, id) && cJSON_IsString(action) &&
+        !strcmp(action->valuestring, "cancel") &&
+        json_int(cJSON_GetObjectItemCaseSensitive(obj, "v"), 1, 1, &version);
+    cJSON_Delete(obj);
+    return ok;
+}
 static void upload_task(void *arg)
 {
     (void)arg;
@@ -277,11 +291,20 @@ static void upload_task(void *arg)
         if(!send_reliable(uploaded,"UPLOAD_ACK",token)) {
             send_status("ERROR",token); continue;
         }
-        TickType_t started=xTaskGetTickCount(); bool sent=false, delivered=false;
+        TickType_t started=xTaskGetTickCount(); bool sent=false, delivered=false, cancelled=false;
         netpie_melody_t msg;
-        while(xTaskGetTickCount()-started<pdMS_TO_TICKS(55000)) {
-            if(netpie_receive_melody(&msg,pdMS_TO_TICKS(200))&&forward_melody(msg.json,id,token,&delivered)){sent=true;break;}
+        /* Review (60s) + Gemini (90s) + MQTT/ACK headroom. */
+        while(xTaskGetTickCount()-started<pdMS_TO_TICKS(180000)) {
+            if(!netpie_receive_melody(&msg,pdMS_TO_TICKS(200))) continue;
+            if(is_cancel(msg.json,id)) {
+                cancelled=true;
+                ESP_LOGI(TAG,"REVIEW_CANCELLED id=%s",id);
+                send_status("ERROR",token);
+                break;
+            }
+            if(forward_melody(msg.json,id,token,&delivered)){sent=true;break;}
         }
+        if(cancelled) continue;
         if(!sent){ESP_LOGW(TAG,"MELODY_TIMEOUT id=%s",id);send_status("ERROR",token);}
         else if(!delivered) {ESP_LOGE(TAG,"MELODY delivery unconfirmed id=%s",id);send_status("ERROR",token);}
         else ESP_LOGI(TAG,"TRANSACTION_OK id=%s",id);
