@@ -1,5 +1,6 @@
 #include "camera_upload.h"
 #include "driver/uart.h"
+#include "driver/gpio.h"
 #include "cJSON.h"
 #include "muse_wire.h"
 #include "camera.h"
@@ -58,21 +59,85 @@ static bool upload_jpeg(const uint8_t *jpg, int length, const char *id)
 
 
 #define LINK UART_NUM_1
-static bool send_frame(char *line) {
-    size_t n=muse_seal(line,MUSE_LINE_MAX);
-    return n && uart_write_bytes(LINK,line,n)==(int)n;
+/* Prefix LF so a damaged/unfinished line cannot consume the next command. */
+static bool send_frame(const char *body) {
+    char wire[MUSE_LINE_MAX+1];
+    wire[0]='\n';
+    size_t len=strlen(body);
+    if(len>=MUSE_LINE_MAX) return false;
+    memcpy(wire+1,body,len+1);
+    size_t n=muse_seal(wire+1,MUSE_LINE_MAX);
+    return n && uart_write_bytes(LINK,wire,n+1)==(int)(n+1) &&
+        uart_wait_tx_done(LINK,pdMS_TO_TICKS(200))==ESP_OK;
 }
-static void send_status(const char *status,uint32_t token) {
-    char line[MUSE_LINE_MAX]; snprintf(line,sizeof(line),"%s %08" PRIx32,status,token);
-    if(!send_frame(line)) ESP_LOGE(TAG,"UART TX failed: %s", status);
+static bool send_status(const char *status,uint32_t token) {
+    char line[64]; snprintf(line,sizeof(line),"%s %08" PRIx32,status,token);
+    bool ok=send_frame(line);
+    if(!ok) ESP_LOGE(TAG,"UART TX failed: %s", status);
     else ESP_LOGI(TAG,"UART_TX %s token=%08" PRIx32, status, token);
+    return ok;
+}
+/* One parser shared by the idle and ACK-wait paths. Preserve partial lines
+ * across reads; reset on LF and log invalid frames instead of silent drops. */
+static bool read_frame(char *out, TickType_t timeout) {
+    static char rx[MUSE_LINE_MAX];
+    static size_t used;
+    static bool discard;
+    TickType_t start=xTaskGetTickCount();
+    for(;;) {
+        uint8_t ch;
+        TickType_t elapsed=xTaskGetTickCount()-start;
+        if(elapsed>=timeout) return false;
+        if(uart_read_bytes(LINK,&ch,1,timeout-elapsed)!=1) return false;
+        if(ch=='\n') {
+            bool valid=false;
+            if(discard) ESP_LOGW(TAG,"UART_RX discarded line");
+            else if(used) {
+                rx[used]=0;
+                if(muse_open(rx)){strcpy(out,rx);valid=true;}
+                else ESP_LOGW(TAG,"UART_RX checksum/format error len=%u",(unsigned)used);
+            }
+            used=0; discard=false;
+            if(valid) return true;
+        } else if(ch<32||ch>126||used>=sizeof(rx)-1) discard=true;
+        else if(!discard) rx[used++]=(char)ch;
+    }
+    return false;
+}
+static bool parse_status(const char *line,const char *kind,uint32_t *token) {
+    size_t n=strlen(kind); const char *tail;
+    return !strncmp(line,kind,n)&&line[n]==' '&&muse_token(line+n+1,token,&tail)&&!*tail;
+}
+/* Retry only the same UART message. Never redo the image upload or AI call. */
+static bool send_reliable(const char *body,const char *ack,uint32_t token) {
+    char rx[MUSE_LINE_MAX];
+    for(unsigned attempt=1;attempt<=4;attempt++) {
+        if(!send_frame(body)) ESP_LOGW(TAG,"UART TX failed waiting for %s",ack);
+        TickType_t start=xTaskGetTickCount(), timeout=pdMS_TO_TICKS(750);
+        while(xTaskGetTickCount()-start<timeout) {
+            TickType_t elapsed=xTaskGetTickCount()-start;
+            if(elapsed>=timeout) break;
+            uint32_t id;
+            if(!read_frame(rx,timeout-elapsed)) break;
+            if(parse_status(rx,ack,&id)&&id==token) {
+                ESP_LOGI(TAG,"UART_ACK %s token=%08" PRIx32 " attempt=%u",ack,token,attempt);
+                return true;
+            }
+            if(parse_status(rx,"CAPTURE",&id)&&id==token)
+                send_status("ACCEPTED",token);
+            else ESP_LOGW(TAG,"UART_RX ignored while waiting for %s",ack);
+        }
+        ESP_LOGW(TAG,"UART_RETRY %s token=%08" PRIx32 " attempt=%u",ack,token,attempt);
+    }
+    ESP_LOGE(TAG,"UART_ACK_TIMEOUT %s token=%08" PRIx32,ack,token);
+    return false;
 }
 static bool json_int(const cJSON *j,int min,int max,int *v) {
     if(!cJSON_IsNumber(j)||j->valuedouble<min||j->valuedouble>max||j->valuedouble!=(double)j->valueint) return false;
     *v=j->valueint; return true;
 }
 /* Ignore old or malformed MQTT messages; only forward the current image. */
-static bool forward_melody(const char *json,const char *id,uint32_t token) {
+static bool forward_melody(const char *json,const char *id,uint32_t token, bool *delivered) {
     cJSON *obj=cJSON_ParseWithOpts(json,NULL,1); if(!obj) return false;
     bool ok=false; int version,total_ms; char line[MUSE_LINE_MAX];
     cJSON *image=cJSON_GetObjectItemCaseSensitive(obj,"image_id");
@@ -94,8 +159,10 @@ static bool forward_melody(const char *json,const char *id,uint32_t token) {
         pos+=n;
     }
     if(sum!=total_ms) goto done;
-    ok=send_frame(line);
-    if(ok) ESP_LOGI(TAG,"MELODY_UART id=%s notes=%d",id,count);
+    /* A valid composition is consumed even if the UART ACK ultimately fails. */
+    ESP_LOGI(TAG,"MELODY_UART id=%s notes=%d",id,count);
+    *delivered=send_reliable(line,"MELODY_ACK",token);
+    ok=true;
 done: cJSON_Delete(obj); return ok;
 }
 static void upload_task(void *arg)
@@ -109,6 +176,8 @@ static void upload_task(void *arg)
     ESP_ERROR_CHECK(uart_param_config(LINK,&uart_cfg));
     ESP_ERROR_CHECK(uart_set_pin(LINK,17,18,UART_PIN_NO_CHANGE,UART_PIN_NO_CHANGE));
     ESP_ERROR_CHECK(uart_driver_install(LINK,2048,0,0,NULL,0));
+    ESP_ERROR_CHECK(gpio_pullup_en(GPIO_NUM_18));
+    ESP_ERROR_CHECK(uart_flush_input(LINK));
     raw = heap_caps_aligned_alloc(16, CAM_FRAME_BYTES, MALLOC_CAP_SPIRAM | MALLOC_CAP_8BIT);
     jpg = heap_caps_aligned_alloc(16, JPG_MAX, MALLOC_CAP_SPIRAM | MALLOC_CAP_8BIT);
     bool camera_ok=false;
@@ -119,20 +188,30 @@ static void upload_task(void *arg)
         if(jpeg_enc_open(&cfg,&enc)==JPEG_ERR_OK && camera_start()==ESP_OK) camera_ok=true;
     }
     ESP_LOGI(TAG,"UART ready; camera=%s; waiting for CAPTURE",camera_ok?"OK":"FAILED");
-    char line[MUSE_LINE_MAX]; size_t used=0; bool discard=false;
+    char line[MUSE_LINE_MAX];
     uint32_t nonce=esp_random(), request_seq=0;
+    uint32_t last_hello=0, grant=0;
+    bool grant_valid=false, consumed=false;
     for(;;) {
-        uint8_t ch;
-        if(uart_read_bytes(LINK,&ch,1,pdMS_TO_TICKS(100))!=1) continue;
-        if(ch!='\n') {
-            if(ch<32||ch>126||used>=sizeof(line)-1) discard=true;
-            else if(!discard) line[used++]=(char)ch;
+        if(!read_frame(line,pdMS_TO_TICKS(100))) continue;
+        uint32_t token;
+        if(parse_status(line,"HELLO",&token)) {
+            /* Repeated HELLO before CAPTURE gets the same grant. A new
+             * handshake after consumption issues a fresh ESP-side token. */
+            if(!grant_valid || consumed || token!=last_hello) {
+                uint32_t next;
+                do {next=esp_random();} while(!next || (grant_valid && next==grant));
+                grant=next; last_hello=token; grant_valid=true; consumed=false;
+            }
+            char ready[64]; snprintf(ready,sizeof(ready),"READY %08" PRIx32 " %08" PRIx32,token,grant);
+            if(send_frame(ready)) ESP_LOGI(TAG,"UART_READY hello=%08" PRIx32 " token=%08" PRIx32,token,grant);
             continue;
         }
-        line[used]=0; used=0;
-        if(discard){discard=false;continue;}
-        uint32_t token; const char *tail;
-        if(!muse_open(line)||strncmp(line,"CAPTURE ",8)||!muse_token(line+8,&token,&tail)||*tail) continue;
+        if(!parse_status(line,"CAPTURE",&token)) {ESP_LOGW(TAG,"UART_RX unknown/stale command");continue;}
+        if(!grant_valid || token!=grant) {ESP_LOGW(TAG,"UART_RX CAPTURE without current grant");continue;}
+        if(consumed) {ESP_LOGW(TAG,"UART_RX duplicate CAPTURE token=%08" PRIx32,token);send_status("ACCEPTED",token);continue;}
+        consumed=true;
+        send_status("ACCEPTED",token);
         ESP_LOGI(TAG,"CAPTURE token=%08" PRIx32,token);
         if (!camera_ok) {
             ESP_LOGE(TAG, "CAPTURE_FAILED camera initialization failed");
@@ -194,13 +273,18 @@ static void upload_task(void *arg)
         ESP_LOGI(TAG, "UPLOAD_START id=%s bytes=%d", id, length);
         if(!upload_jpeg(jpg,length,id)){ESP_LOGW(TAG,"UPLOAD_FAILED id=%s",id);send_status("ERROR",token);continue;}
         ESP_LOGI(TAG,"UPLOAD_OK id=%s bytes=%d",id,length);
-        send_status("UPLOADED",token);
-        TickType_t started=xTaskGetTickCount(); bool sent=false;
+        char uploaded[64]; snprintf(uploaded,sizeof(uploaded),"UPLOADED %08" PRIx32,token);
+        if(!send_reliable(uploaded,"UPLOAD_ACK",token)) {
+            send_status("ERROR",token); continue;
+        }
+        TickType_t started=xTaskGetTickCount(); bool sent=false, delivered=false;
         netpie_melody_t msg;
         while(xTaskGetTickCount()-started<pdMS_TO_TICKS(55000)) {
-            if(netpie_receive_melody(&msg,pdMS_TO_TICKS(200))&&forward_melody(msg.json,id,token)){sent=true;break;}
+            if(netpie_receive_melody(&msg,pdMS_TO_TICKS(200))&&forward_melody(msg.json,id,token,&delivered)){sent=true;break;}
         }
         if(!sent){ESP_LOGW(TAG,"MELODY_TIMEOUT id=%s",id);send_status("ERROR",token);}
+        else if(!delivered) {ESP_LOGE(TAG,"MELODY delivery unconfirmed id=%s",id);send_status("ERROR",token);}
+        else ESP_LOGI(TAG,"TRANSACTION_OK id=%s",id);
     }
 }
 
